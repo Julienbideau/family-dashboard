@@ -46,7 +46,8 @@
 .cc-outdoor { background: #edf7ff; }
 
 .good { color: #2f855a; }
-.warn { color: #c05621; }
+.mild { color: #b7791f; } /* jaune foncé, lisible sur fond clair */
+.warn { color: #dd6b20; }
 .bad { color: #c53030; }
 
 /* Timeline */

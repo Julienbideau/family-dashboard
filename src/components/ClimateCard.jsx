@@ -12,7 +12,14 @@ const ACTION = {
   INCONNU: { label: 'Pas de mesure', Icon: PauseCircle, className: 'wait' }
 };
 
-const humidityClass = (rh) => (rh == null ? '' : rh >= 70 ? 'bad' : rh >= 60 ? 'warn' : rh < 35 ? 'warn' : 'good');
+// Humidité : vert < 62 %, jaune 62-64 %, orange 65-69 %, rouge ≥ 70 % (risque moisissures). Air sec < 35 % en jaune.
+const humidityClass = (rh) => {
+  if (rh == null) return '';
+  if (rh >= 70) return 'bad';
+  if (rh >= 65) return 'warn';
+  if (rh >= 62 || rh < 35) return 'mild';
+  return 'good';
+};
 const co2Class = (co2) => (co2 == null ? '' : co2 >= 1400 ? 'bad' : co2 >= 1000 ? 'warn' : 'good');
 const gainClass = (gain) => (gain == null ? '' : gain >= 2 ? 'good' : gain >= 1 ? 'warn' : gain <= 0 ? 'bad' : '');
 
