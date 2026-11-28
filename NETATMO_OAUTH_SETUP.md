@@ -45,9 +45,15 @@ contient moins d'eau que l'air dedans.
 | Humidité ≥ 60 % et dehors plus sec d'au moins 1 g/m³ | Bon moment pour assécher |
 | Humidité < 35 % | Garder fermé |
 
-Durée conseillée selon la température extérieure : 5 min sous 0 °C, 10 min sous 10 °C,
-15 min sous 16 °C, 30 min au-delà. Les prévisions Open-Meteo (recalées sur la mesure
-du module extérieur) donnent le **meilleur créneau de la journée** (7h-22h, sans pluie).
+Durée conseillée (fenêtres grandes ouvertes) selon la température dehors : **5 min jusqu'à 5 °C**,
+**30 min à partir de 15 °C**, progression linéaire entre les deux arrondie à 5 min
+(8 °C → 15 min, 10 °C → 20 min, 12 °C → 25 min). Réglage : `AIRING` dans `ventilation.js`.
+Les prévisions Open-Meteo (recalées sur la mesure du module extérieur) donnent le
+**meilleur créneau de la journée** (7h-22h, sans pluie), avec sa propre durée.
+
+Sur le dashboard (pensé mobile d'abord), le bloc du haut dit quoi faire : « Ouvre 15 min,
+jusqu'à 11:48 » avec un bouton qui lance un minuteur (il survit au rechargement de la page,
+et le téléphone vibre quand il faut refermer). Le détail par pièce et la frise sont en dessous.
 
 ## Notifications (ntfy)
 

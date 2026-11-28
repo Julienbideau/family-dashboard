@@ -115,7 +115,7 @@ const Dashboard = () => {
           ) : report ? (
             <>
               {status === 'error' && <p className="stale-warning">Dernière mise à jour échouée, affichage des mesures précédentes.</p>}
-              <ClimateCard report={report} />
+              <ClimateCard report={report} now={now} />
             </>
           ) : status === 'error' ? (
             <div className="error-state">
@@ -245,6 +245,26 @@ const Dashboard = () => {
           .header-right { width: 100%; justify-content: space-between; }
           .status-bar { justify-content: flex-start; }
           .dashboard-grid { grid-template-columns: 1fr; }
+        }
+
+        /* Téléphone : en-tête réduit pour que le bloc d'action soit visible sans scroller */
+        @media (max-width: 600px) {
+          .dashboard { padding: 8px; }
+          .dashboard-header { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 14px; margin-bottom: 10px; gap: 8px 10px; }
+          .header-right { display: contents; }
+          .header-actions { margin-left: auto; }
+          .status-bar { order: 3; width: 100%; justify-content: flex-start; }
+          .status-bar:empty { display: none; }
+          .header-left { gap: 14px; }
+          .clock-time { font-size: 28px; }
+          .clock-date { font-size: 12px; }
+          .weather-now { font-size: 22px; }
+          .weather-icon { width: 28px; height: 28px; }
+          .status.online, .last-update { display: none; }
+          .status { font-size: 11px; padding: 3px 8px; }
+          .refresh-button, .logout-button { padding: 8px; }
+          .widget { padding: 14px; border-radius: 14px; }
+          .widget-large { padding-top: 14px; }
         }
       `}</style>
     </div>

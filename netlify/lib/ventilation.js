@@ -36,13 +36,21 @@ export function dewPoint(temperature, relativeHumidity) {
   return (243.5 * gamma) / (17.67 - gamma);
 }
 
-/** Durée d'aération conseillée : plus il fait froid, plus elle doit être courte (murs qui refroidissent). */
+/**
+ * Durée d'aération conseillée (ouverture en grand), selon la température dehors.
+ * Par grand froid l'air se renouvelle vite et les murs refroidissent : 5 min suffisent.
+ * À partir de 15 °C on peut laisser ouvert 30 min sans perdre de chaleur utile.
+ * Entre les deux : progression linéaire, arrondie à 5 min (10 °C → 20 min).
+ */
+export const AIRING = { minMinutes: 5, maxMinutes: 30, coldTemp: 5, mildTemp: 15 };
+
 export function airingMinutes(outdoorTemperature) {
   if (outdoorTemperature == null) return 10;
-  if (outdoorTemperature < 0) return 5;
-  if (outdoorTemperature < 10) return 10;
-  if (outdoorTemperature < 16) return 15;
-  return 30;
+  const { minMinutes, maxMinutes, coldTemp, mildTemp } = AIRING;
+  if (outdoorTemperature <= coldTemp) return minMinutes;
+  if (outdoorTemperature >= mildTemp) return maxMinutes;
+  const ratio = (outdoorTemperature - coldTemp) / (mildTemp - coldTemp);
+  return Math.round((minMinutes + ratio * (maxMinutes - minMinutes)) / 5) * 5;
 }
 
 /**
@@ -176,5 +184,5 @@ export function bestWindow(timeline, { fromHour = 7, toHour = 22, nowMs = Date.n
   );
   if (candidates.length === 0) return null;
   const best = candidates.reduce((a, b) => (b.gain > a.gain ? b : a));
-  return best.gain >= THRESHOLDS.gainMin ? best : null;
+  return best.gain >= THRESHOLDS.gainMin ? { ...best, durationMin: airingMinutes(best.temperature) } : null;
 }

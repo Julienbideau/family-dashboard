@@ -26,7 +26,7 @@ describe('adviseRoom', () => {
     expect(a.level).toBe('high');
     expect(a.why).toBe('humidity');
     expect(a.warnings).toHaveLength(1); // > 70 % → moisissures
-    expect(a.durationMin).toBe(10);
+    expect(a.durationMin).toBe(5); // 5 °C dehors → aération flash
   });
 
   it('keeps closed on high humidity when outside air is wetter', () => {
@@ -62,9 +62,24 @@ describe('adviseRoom', () => {
 });
 
 describe('airingMinutes', () => {
-  it('shortens airing when it is cold', () => {
+  it('is a 5 min flash when it is cold', () => {
     expect(airingMinutes(-2)).toBe(5);
-    expect(airingMinutes(20)).toBe(30);
+    expect(airingMinutes(5)).toBe(5);
+  });
+
+  it('allows 30 min from 15 °C', () => {
+    expect(airingMinutes(15)).toBe(30);
+    expect(airingMinutes(22)).toBe(30);
+  });
+
+  it('ramps up linearly in between, rounded to 5 min', () => {
+    expect(airingMinutes(8)).toBe(15);
+    expect(airingMinutes(10)).toBe(20);
+    expect(airingMinutes(12)).toBe(25);
+  });
+
+  it('defaults to 10 min without an outdoor measure', () => {
+    expect(airingMinutes(null)).toBe(10);
   });
 });
 

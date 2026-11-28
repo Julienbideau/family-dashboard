@@ -1,5 +1,6 @@
 import React from 'react';
-import { Wind, Home, TreePine, Droplets, Thermometer, Activity, AlertTriangle, Clock, CheckCircle, XCircle, PauseCircle, Umbrella } from 'lucide-react';
+import { Wind, Home, TreePine, Droplets, Thermometer, Activity, CheckCircle, XCircle, PauseCircle, Umbrella } from 'lucide-react';
+import AiringHero from './AiringHero';
 import './ClimateCard.css';
 
 const fmt = (v, digits = 1) => (v == null ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
@@ -14,43 +15,6 @@ const ACTION = {
 const humidityClass = (rh) => (rh == null ? '' : rh >= 70 ? 'bad' : rh >= 60 ? 'warn' : rh < 35 ? 'warn' : 'good');
 const co2Class = (co2) => (co2 == null ? '' : co2 >= 1400 ? 'bad' : co2 >= 1000 ? 'warn' : 'good');
 const gainClass = (gain) => (gain == null ? '' : gain >= 2 ? 'good' : gain >= 1 ? 'warn' : gain <= 0 ? 'bad' : '');
-
-function Verdict({ house, bestWindow, rooms }) {
-  const action = ACTION[house.action] ?? ACTION.INCONNU;
-  const multipleRooms = rooms.length > 1;
-  const nowGain = rooms.find((r) => r.name === house.room)?.advice.gain ?? null;
-  const laterIsBetter = bestWindow && (nowGain == null || bestWindow.gain - nowGain >= 1.5);
-  const warnings = [...new Set(rooms.flatMap((r) => r.advice.warnings.map((w) => (multipleRooms ? `${r.name} : ${w}` : w))))];
-
-  return (
-    <div className={`cc-verdict cc-${action.className}`}>
-      <action.Icon className="cc-verdict-icon" />
-      <div>
-        <h3>{action.label}</h3>
-        <p className="cc-verdict-reason">
-          {multipleRooms && house.room && <strong>{house.room} · </strong>}
-          {house.reason}
-        </p>
-        {house.action === 'OUVRIR' && (
-          <p className="cc-verdict-tip">
-            <Clock size={16} /> {house.durationMin} min suffisent, puis referme
-            {house.roomsToOpen?.length > 1 && ` (${house.roomsToOpen.join(', ')})`}
-          </p>
-        )}
-        {laterIsBetter && (
-          <p className="cc-verdict-tip">
-            <Clock size={16} /> Meilleur moment aujourd'hui : vers {bestWindow.hour} h ({fmt(bestWindow.gain)} g/m³ plus sec dehors)
-          </p>
-        )}
-        {warnings.map((w) => (
-          <p key={w} className="cc-verdict-warning">
-            <AlertTriangle size={16} /> {w}
-          </p>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function RoomTile({ room }) {
   const a = room.advice;
@@ -127,12 +91,18 @@ function Timeline({ timeline }) {
   );
 }
 
-const ClimateCard = ({ report }) => (
+const ClimateCard = ({ report, now }) => (
   <div className="cc">
-    <div className="cc-header">
-      <h2><Wind className="cc-header-icon" /> Aération</h2>
+    <AiringHero
+      house={report.house}
+      bestWindow={report.bestWindow}
+      rooms={report.rooms}
+      outdoorTemperature={report.outdoor?.temperature ?? report.weather?.temperature}
+      now={now}
+    />
+    <div className="cc-header cc-details-title">
+      <h2><Wind className="cc-header-icon" /> Détail par pièce</h2>
     </div>
-    <Verdict house={report.house} bestWindow={report.bestWindow} rooms={report.rooms} />
     <div className="cc-tiles">
       {report.rooms.map((room) => <RoomTile key={room.id ?? room.name} room={room} />)}
       <OutdoorTile outdoor={report.outdoor} weather={report.weather} />
