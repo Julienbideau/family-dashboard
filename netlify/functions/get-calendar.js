@@ -61,7 +61,6 @@ function formatEvents(events) {
 
     // Parser les dates
     const startDate = new Date(start);
-    const endDate = new Date(end);
 
     // Calculer la durée et le temps restant
     const now = new Date();
@@ -107,7 +106,6 @@ function formatEvents(events) {
     };
   }).filter(event => {
     // Filtrer les événements passés (sauf ceux en cours)
-    const eventStart = new Date(event.start);
     const eventEnd = new Date(event.end);
     const now = new Date();
     return eventEnd > now; // Garder si l'événement n'est pas encore terminé
@@ -115,7 +113,7 @@ function formatEvents(events) {
 }
 
 // Handler principal
-export const handler = async (event, context) => {
+export const handler = async (event) => {
   // Configuration CORS
   const headers = {
     'Access-Control-Allow-Origin': '*',

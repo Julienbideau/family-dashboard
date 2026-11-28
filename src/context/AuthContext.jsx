@@ -1,9 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import axios from 'axios';
-import { useNetatmoAuth } from '../hooks/useNetatmoAuth';
 
 const AuthContext = createContext();
+const SECRET_KEY = 'family-dashboard-secret';
+const API_URL = import.meta.env.VITE_API_URL || '/.netlify/functions';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
@@ -12,168 +14,104 @@ export const useAuth = () => {
   return context;
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
+export const getStoredSecret = () => localStorage.getItem(SECRET_KEY);
+
+// true = code bon, false = code refusé ; lève une erreur si le serveur est injoignable.
+async function validateCode(code) {
+  try {
+    await axios.get(`${API_URL}/auth-check`, { headers: { 'x-app-secret': code } });
+    return true;
+  } catch (error) {
+    if (error.response?.status === 401) return false;
+    throw error;
+  }
+}
+
 export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  // On ne "charge" que s'il y a un code mémorisé à revérifier.
+  const [isLoading, setIsLoading] = useState(() => Boolean(getStoredSecret()));
   const [error, setError] = useState(null);
   const [secretCode, setSecretCode] = useState(null);
 
-  // Intégration de l'authentification Netatmo
-  const netatmoAuth = useNetatmoAuth();
-
-  // Vérifier si un code est stocké au chargement
   useEffect(() => {
-    const storedCode = localStorage.getItem('family-dashboard-secret');
-    if (storedCode) {
-      // Vérifier que le code est toujours valide
-      validateCode(storedCode)
-        .then(isValid => {
-          if (isValid) {
-            setSecretCode(storedCode);
-            setIsAuthenticated(true);
-          } else {
-            // Code invalide, le supprimer
-            localStorage.removeItem('family-dashboard-secret');
-          }
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
-    } else {
-      setIsLoading(false);
-    }
+    // Anciennes versions : les tokens Netatmo étaient dans le navigateur.
+    localStorage.removeItem('netatmo_tokens');
+
+    const storedCode = getStoredSecret();
+    if (!storedCode) return;
+
+    validateCode(storedCode)
+      .then((isValid) => {
+        if (isValid) {
+          setSecretCode(storedCode);
+          setIsAuthenticated(true);
+        } else {
+          localStorage.removeItem(SECRET_KEY);
+        }
+      })
+      .catch(() => {
+        // Serveur injoignable : on garde la session (l'API reste protégée de toute façon).
+        setSecretCode(storedCode);
+        setIsAuthenticated(true);
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
-  // Fonction pour valider un code
-  const validateCode = async (code) => {
-    try {
-      const apiUrl = import.meta.env.VITE_API_URL || '/.netlify/functions';
-      const response = await axios.get(`${apiUrl}/get-netatmo`, {
-        headers: {
-          'x-app-secret': code
-        }
-      });
-      return response.status === 200;
-    } catch (error) {
-      if (error.response?.status === 401) {
-        const errorMessage = error.response?.data?.error || '';
-
-        // Si c'est une erreur Netatmo, le code secret est bon mais il manque l'auth Netatmo
-        if (errorMessage.includes('Netatmo authentication required')) {
-          return true; // Code secret valide, l'auth Netatmo se fera après
-        }
-
-        // Sinon c'est que le code secret est invalide
-        return false;
-      }
-      // En cas d'autre erreur (réseau, serveur), on considère le code comme potentiellement valide
-      console.error('Erreur de validation:', error);
-      return true;
-    }
-  };
-
-  // Fonction de connexion
   const login = async (code) => {
     setError(null);
-    setIsLoading(true);
-
     try {
       const isValid = await validateCode(code);
-
-      if (isValid) {
-        // Stocker le code
-        localStorage.setItem('family-dashboard-secret', code);
-        setSecretCode(code);
-        setIsAuthenticated(true);
-        return { success: true };
-      } else {
+      if (!isValid) {
         setError('Code incorrect');
         return { success: false, error: 'Code incorrect' };
       }
-    } catch (error) {
-      console.error('Erreur de connexion:', error);
+      localStorage.setItem(SECRET_KEY, code);
+      setSecretCode(code);
+      setIsAuthenticated(true);
+      return { success: true };
+    } catch (err) {
+      console.error('Erreur de connexion:', err);
       setError('Erreur de connexion');
       return { success: false, error: 'Erreur de connexion' };
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  // Fonction de déconnexion
-  const logout = () => {
-    localStorage.removeItem('family-dashboard-secret');
+  const logout = useCallback(() => {
+    localStorage.removeItem(SECRET_KEY);
     setSecretCode(null);
     setIsAuthenticated(false);
     setError(null);
-  };
+  }, []);
 
-  // Fonction pour faire des appels API sécurisés avec support Netatmo OAuth
-  const secureApiCall = async (endpoint, options = {}) => {
-    if (!secretCode) {
-      throw new Error('Non authentifié');
-    }
+  // Appel API authentifié. Les erreurs portent `status` et `code` (ex. netatmo_auth_required).
+  const secureApiCall = useCallback(
+    async (endpoint, options = {}) => {
+      if (!secretCode) throw new Error('Non authentifié');
 
-    const apiUrl = import.meta.env.VITE_API_URL || '/.netlify/functions';
-
-    // Préparer les headers
-    const headers = {
-      ...options.headers,
-      'x-app-secret': secretCode
-    };
-
-    // Ajouter le token Netatmo si disponible
-    if (endpoint === '/get-netatmo' && netatmoAuth.isAuthenticated) {
       try {
-        const token = await netatmoAuth.getValidToken();
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
+        const response = await axios(`${API_URL}${endpoint}`, {
+          ...options,
+          headers: { ...options.headers, 'x-app-secret': secretCode }
+        });
+        return response.data;
+      } catch (err) {
+        const status = err.response?.status;
+        const code = err.response?.data?.error;
+        if (status === 401 && code === 'unauthorized') {
+          logout();
         }
-      } catch (error) {
-        console.error('Failed to get Netatmo token:', error);
+        const wrapped = new Error(err.response?.data?.message || err.message);
+        wrapped.status = status;
+        wrapped.code = code;
+        throw wrapped;
       }
-    }
-
-    const config = {
-      ...options,
-      headers
-    };
-
-    try {
-      const response = await axios(`${apiUrl}${endpoint}`, config);
-      return response.data;
-    } catch (error) {
-      if (error.response?.status === 401) {
-        const errorMessage = error.response?.data?.error || '';
-
-        // Si c'est une erreur d'authentification Netatmo, lancer le flux OAuth
-        if (errorMessage.includes('Netatmo authentication required') && !netatmoAuth.isAuthenticated) {
-          netatmoAuth.startOAuthFlow();
-          // Ne pas throw d'erreur - la redirection vers Netatmo va se faire
-          // On retourne une promesse qui ne se résout jamais car la page va changer
-          return new Promise(() => {});
-        }
-
-        // Sinon, c'est le code secret qui est invalide
-        logout();
-        throw new Error('Session expirée');
-      }
-      throw error;
-    }
-  };
-
-  const value = {
-    isAuthenticated,
-    isLoading,
-    error,
-    login,
-    logout,
-    secureApiCall,
-    netatmoAuth // Exposer les fonctions Netatmo pour usage avancé si besoin
-  };
-
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
+    },
+    [secretCode, logout]
   );
+
+  const value = { isAuthenticated, isLoading, error, login, logout, secureApiCall };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

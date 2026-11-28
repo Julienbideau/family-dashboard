@@ -1,122 +1,64 @@
-# Configuration OAuth Netatmo
+# Netatmo, aération et notifications
 
-Ce projet utilise OAuth2 pour l'authentification Netatmo. Voici comment le configurer.
+## Connexion Netatmo : une seule fois
 
-## Pourquoi OAuth ?
+Les tokens Netatmo sont stockés **côté serveur** (Netlify Blobs, store `netatmo`).
+Tu cliques une fois sur « Connecter Netatmo » dans le dashboard ; ensuite le serveur
+renouvelle tout seul l'access token (valable 3 h) et enregistre à chaque fois le
+**nouveau** refresh token renvoyé par Netatmo. Les tokens ne passent jamais par le navigateur.
 
-Au lieu de stocker un refresh token dans le `.env` (qui nécessite une configuration manuelle complexe), chaque utilisateur s'authentifie directement avec son compte Netatmo. Les tokens sont stockés dans le localStorage du navigateur.
+Pourquoi l'ancienne version demandait de se reconnecter chaque jour : chaque navigateur
+gardait ses propres tokens et réutilisait un refresh token que Netatmo avait déjà
+remplacé, donc refusé.
 
-## Avantages
-
-- ✅ Pas besoin de manipuler les tokens manuellement
-- ✅ Chaque utilisateur utilise son propre compte Netatmo
-- ✅ Les tokens sont rafraîchis automatiquement
-- ✅ Plus sécurisé et conforme aux bonnes pratiques OAuth2
+Scopes demandés : `read_station` (station météo) et `read_camera` (présence via
+Netatmo Security, caméra intérieure avec reconnaissance des visages). Sans caméra,
+la présence est simplement ignorée.
 
 ## Configuration
 
-### 1. Créer une application Netatmo
+1. Sur [dev.netatmo.com](https://dev.netatmo.com) > My apps, déclarer les Redirect URI :
+   - `https://<ton-site>.netlify.app/netatmo-callback`
+   - `http://localhost:8888/netatmo-callback` (dev avec `netlify dev`)
+2. Variables d'environnement Netlify (voir `.env.example`) :
+   - `APP_SECRET_CODE`, `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `VITE_NETATMO_CLIENT_ID`
+   - `NTFY_TOPIC` pour les notifications (optionnel)
+   - `HOME_LAT` / `HOME_LON` (optionnel, sinon la position de la station Netatmo)
+3. Ouvrir le dashboard, entrer le code familial, cliquer « Connecter Netatmo ».
 
-1. Allez sur [dev.netatmo.com](https://dev.netatmo.com)
-2. Connectez-vous avec votre compte Netatmo
-3. Allez dans "My Apps" → "Create"
-4. Remplissez les informations :
-   - **Name**: Family Dashboard (ou autre)
-   - **Description**: Dashboard familial pour Netatmo
-   - **Data protection officer**: Votre email
-   - **Redirect URI**: `http://localhost:8888/netatmo-callback` (en développement)
-   - Pour la production: `https://votre-domaine.netlify.app/netatmo-callback`
+Si Netatmo révoque la connexion (changement de mot de passe, client secret régénéré…),
+le dashboard réaffiche le bouton et, si ntfy est configuré, une notif te prévient (max 1 par jour).
 
-5. Notez le **Client ID** et le **Client Secret**
+## Conseil d'aération
 
-### 2. Configuration des variables d'environnement
+Logique dans `netlify/lib/ventilation.js` (testée dans `ventilation.test.js`). Le critère
+principal est l'**humidité absolue** (g/m³) : ouvrir n'assèche que si l'air dehors
+contient moins d'eau que l'air dedans.
 
-Créez un fichier `.env` à la racine du projet :
+| Situation | Conseil |
+| --- | --- |
+| CO₂ ≥ 1400 ppm | Ouvrir, même s'il pleut |
+| Pluie en cours | Attendre |
+| Humidité ≥ 65 % et dehors plus sec d'au moins 2 g/m³ | Ouvrir (priorité haute) |
+| Humidité ≥ 65 % mais dehors aussi humide | Garder fermé, ouvrir n'aiderait pas |
+| CO₂ ≥ 1000 ppm | Ouvrir |
+| Humidité ≥ 60 % et dehors plus sec d'au moins 1 g/m³ | Bon moment pour assécher |
+| Humidité < 35 % | Garder fermé |
 
-```env
-# Code secret pour protéger l'accès au dashboard
-APP_SECRET_CODE=votre_code_secret
+Durée conseillée selon la température extérieure : 5 min sous 0 °C, 10 min sous 10 °C,
+15 min sous 16 °C, 30 min au-delà. Les prévisions Open-Meteo (recalées sur la mesure
+du module extérieur) donnent le **meilleur créneau de la journée** (7h-22h, sans pluie).
 
-# Configuration Netatmo (backend)
-NETATMO_CLIENT_ID=votre_client_id
-NETATMO_CLIENT_SECRET=votre_client_secret
+## Notifications (ntfy)
 
-# Configuration Netatmo (frontend)
-VITE_NETATMO_CLIENT_ID=votre_client_id
-```
+1. Installer l'app **ntfy** (iOS / Android) et s'abonner à un topic au nom long et
+   impossible à deviner (sur ntfy.sh, qui connaît le topic peut lire les messages).
+2. Mettre ce nom dans `NTFY_TOPIC` sur Netlify.
+3. La fonction planifiée `notify` tourne toutes les 15 min :
+   - CO₂ ≥ 1400 ppm dans une pièce → alerte (max 1/h par pièce)
+   - pièce ≥ 65 % et air dehors nettement plus sec → « Bon moment pour aérer » (max 1 toutes les 4 h)
+   - rien entre 22h et 7h, rien si la caméra indique que personne n'est à la maison
+4. Test : `POST /.netlify/functions/notify-test` avec le header `x-app-secret` envoie une
+   notif de test et renvoie ce que les règles enverraient à l'instant.
 
-⚠️ **Important** : Le même Client ID doit être dans `NETATMO_CLIENT_ID` (backend) et `VITE_NETATMO_CLIENT_ID` (frontend).
-
-### 3. Configuration Netlify (Production)
-
-Dans Netlify, ajoutez les variables d'environnement :
-
-1. Allez dans Site Settings → Environment Variables
-2. Ajoutez :
-   - `APP_SECRET_CODE`
-   - `NETATMO_CLIENT_ID`
-   - `NETATMO_CLIENT_SECRET`
-   - `VITE_NETATMO_CLIENT_ID`
-
-3. N'oubliez pas de mettre à jour le Redirect URI dans votre app Netatmo avec l'URL de production !
-
-## Flux d'authentification
-
-1. L'utilisateur entre son code secret (authentification app)
-2. Au premier appel à l'API Netatmo, il reçoit une erreur 401
-3. Il est automatiquement redirigé vers Netatmo pour s'authentifier
-4. Netatmo redirige vers `/netatmo-callback` avec un code
-5. Le code est échangé contre un access token et refresh token
-6. Les tokens sont stockés dans le localStorage
-7. Le token est automatiquement ajouté aux futurs appels API
-
-## Cache Netatmo
-
-⚠️ **Important à savoir** : Netatmo met en cache les données météo pendant ~10 minutes côté serveur. C'est normal si les données ne sont pas en temps réel parfait.
-
-## Dépannage
-
-### Erreur "Invalid redirect URI"
-- Vérifiez que l'URL de callback dans l'app Netatmo correspond exactement à celle configurée
-- En développement : `http://localhost:8888/netatmo-callback`
-- En production : `https://votre-domaine.netlify.app/netatmo-callback`
-
-### Erreur "Invalid client"
-- Vérifiez que `NETATMO_CLIENT_ID` et `VITE_NETATMO_CLIENT_ID` sont identiques
-- Vérifiez que `NETATMO_CLIENT_SECRET` est correct
-
-### Données pas à jour
-- C'est normal ! Netatmo cache les données pendant ~10 minutes
-- L'application mobile Netatmo utilise des APIs internes qui ne sont pas disponibles pour les développeurs
-
-## Architecture
-
-```
-┌─────────────┐
-│   Browser   │
-│  (React)    │
-└──────┬──────┘
-       │
-       │ 1. Redirect vers Netatmo OAuth
-       ▼
-┌─────────────────┐
-│  Netatmo OAuth  │
-│   api.netatmo   │
-└──────┬──────────┘
-       │
-       │ 2. Callback avec code
-       ▼
-┌──────────────────┐
-│ Netlify Function │
-│ netatmo-callback │
-└──────┬───────────┘
-       │
-       │ 3. Exchange code → tokens
-       ▼
-┌─────────────────┐
-│  localStorage   │
-│  (tokens)       │
-└─────────────────┘
-```
-
-Chaque appel à `/get-netatmo` utilise le token du localStorage dans le header `Authorization: Bearer <token>`.
+Réglages dans `netlify/lib/notify-rules.js`.

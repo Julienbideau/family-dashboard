@@ -151,7 +151,7 @@ const CalendarCard = () => {
         </div>
       )}
 
-      <style jsx>{`
+      <style>{`
         .calendar-card {
           background: white;
           border-radius: 15px;

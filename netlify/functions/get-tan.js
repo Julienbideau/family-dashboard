@@ -33,7 +33,7 @@ async function fetchTanData() {
 }
 
 // Handler principal
-export const handler = async (event, context) => {
+export const handler = async (event) => {
   // Configuration CORS
   const headers = {
     'Access-Control-Allow-Origin': '*',

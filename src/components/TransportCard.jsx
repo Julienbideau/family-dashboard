@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { usePolling } from '../hooks/usePolling';
 import { Train, RefreshCw, AlertCircle, Clock } from 'lucide-react';
 
 const TransportCard = () => {
@@ -28,12 +29,8 @@ const TransportCard = () => {
     }
   };
 
-  useEffect(() => {
-    fetchTramData();
-    // Rafraîchissement automatique toutes les 30 secondes
-    const interval = setInterval(fetchTramData, 30 * 1000);
-    return () => clearInterval(interval);
-  }, []);
+  // Toutes les 60 s, en pause quand l'onglet est caché
+  usePolling(fetchTramData, 60 * 1000);
 
   const formatTime = (date) => {
     return date.toLocaleTimeString('fr-FR', {
@@ -160,7 +157,7 @@ const TransportCard = () => {
         </div>
       )}
 
-      <style jsx>{`
+      <style>{`
         .transport-card {
           background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
           border-radius: 15px;

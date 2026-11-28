@@ -88,7 +88,7 @@ const LoginScreen = () => {
         </div>
       </div>
 
-      <style jsx>{`
+      <style>{`
         .login-screen {
           min-height: 100vh;
           position: relative;

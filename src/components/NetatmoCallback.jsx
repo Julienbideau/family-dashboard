@@ -1,89 +1,71 @@
-import React, { useEffect, useState } from 'react';
-import { useNetatmoAuth } from '../hooks/useNetatmoAuth';
+import React, { useEffect, useRef, useState } from 'react';
+import { getStoredSecret } from '../context/AuthContext';
+import { consumeNetatmoState, netatmoRedirectUri } from '../lib/netatmoConnect';
+
+const API_URL = import.meta.env.VITE_API_URL || '/.netlify/functions';
+
+const boxStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  justifyContent: 'center',
+  height: '100vh',
+  padding: '20px',
+  textAlign: 'center'
+};
 
 function NetatmoCallback() {
-  const { exchangeCode } = useNetatmoAuth();
   const [error, setError] = useState(null);
-  const [isProcessing, setIsProcessing] = useState(true);
+  const started = useRef(false); // StrictMode lance les effets deux fois : un code OAuth ne s'utilise qu'une fois
 
   useEffect(() => {
-    const handleCallback = async () => {
-      // Récupérer le code et le state de l'URL
-      const urlParams = new URLSearchParams(window.location.search);
-      const code = urlParams.get('code');
-      const state = urlParams.get('state');
-      const error = urlParams.get('error');
+    if (started.current) return;
+    started.current = true;
 
-      if (error) {
-        setError(`Erreur d'authentification: ${error}`);
-        setIsProcessing(false);
-        return;
-      }
+    const params = new URLSearchParams(window.location.search);
+    const fail = (message) => setError(message);
 
-      if (!code) {
-        setError('Code d\'autorisation manquant');
-        setIsProcessing(false);
-        return;
-      }
+    if (params.get('error')) return fail(`Netatmo a refusé l'accès (${params.get('error')})`);
+    const code = params.get('code');
+    if (!code) return fail("Code d'autorisation manquant");
+    if (!consumeNetatmoState(params.get('state'))) return fail('Session expirée, relance la connexion depuis le dashboard');
 
-      try {
-        await exchangeCode(code, state);
-        // Rediriger vers la page d'accueil après succès
-        window.location.href = '/';
-      } catch (err) {
-        console.error('Failed to exchange code:', err);
-        setError(err.message);
-        setIsProcessing(false);
-      }
-    };
+    const secret = getStoredSecret();
+    if (!secret) return fail("Connecte-toi d'abord au dashboard avec le code familial");
 
-    handleCallback();
-  }, [exchangeCode]);
+    fetch(`${API_URL}/netatmo-callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-secret': secret },
+      body: JSON.stringify({ code, redirectUri: netatmoRedirectUri() })
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.message || `Erreur ${res.status}`);
+        }
+        window.location.replace('/');
+      })
+      .catch((err) => fail(err.message));
+  }, []);
 
   if (error) {
     return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100vh',
-        padding: '20px',
-        textAlign: 'center'
-      }}>
-        <h2>Erreur d'authentification</h2>
+      <div style={boxStyle}>
+        <h2>Connexion Netatmo impossible</h2>
         <p>{error}</p>
-        <button
-          onClick={() => window.location.href = '/'}
-          style={{
-            marginTop: '20px',
-            padding: '10px 20px',
-            fontSize: '16px',
-            cursor: 'pointer'
-          }}
-        >
-          Retour à l'accueil
+        <button onClick={() => window.location.replace('/')} style={{ marginTop: 20, padding: '10px 20px', fontSize: 16, cursor: 'pointer' }}>
+          Retour au dashboard
         </button>
       </div>
     );
   }
 
-  if (isProcessing) {
-    return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100vh'
-      }}>
-        <div className="spinner"></div>
-        <p>Connexion à Netatmo en cours...</p>
-      </div>
-    );
-  }
-
-  return null;
+  return (
+    <div style={boxStyle}>
+      <h2>Connexion à Netatmo…</h2>
+      <p>Enregistrement de l'autorisation, tu vas être redirigé.</p>
+    </div>
+  );
 }
 
 export default NetatmoCallback;
